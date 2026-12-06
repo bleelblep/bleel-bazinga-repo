@@ -48,6 +48,9 @@ export const DEFAULTS: GhostLogSettings = {
 	// an everyday want rather than a test, so it is a real setting and not the Debug page's switch.
 	logOwnEdits: false,
 	showEditHistory: true,
+	// Off: keeping the log across restarts is the point of a log. On by request, for people who only
+	// want this session's deletes.
+	clearOnStart: false,
 	warningDismissed: false,
 	ignoredGuilds: [],
 	ignoredUsers: [],

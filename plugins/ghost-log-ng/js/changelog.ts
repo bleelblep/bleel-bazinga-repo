@@ -3,6 +3,14 @@ import type { ChangelogEntry } from "../../../shared/changelog";
 /** Newest first. Every public version gets an entry; see shared/changelog.tsx. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		version: "0.4.4",
+		date: "2026-12-06",
+		title: "Start with an empty log",
+		changes: [
+			"New on Logging: Start with an empty log clears deleted messages, edit history and saved attachments each time Discord starts, so the log only holds the current session. Off unless you turn it on.",
+		],
+	},
+	{
 		version: "0.4.3",
 		date: "2026-11-10",
 		title: "Simpler settings",

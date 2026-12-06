@@ -3,6 +3,12 @@ import type { ChangelogEntry } from '../../../shared/changelog'
 /** Newest first. Every public version gets an entry; see shared/changelog.tsx. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		version: '1.1.11',
+		date: '2026-12-07',
+		title: 'Facebook links',
+		changes: ['New ready-made rule: Facebook to facebed, so Facebook posts, share links and reels show their text and pictures in Discord.'],
+	},
+	{
 		version: '1.1.10',
 		date: '2026-11-12',
 		title: 'Preview in the chat',

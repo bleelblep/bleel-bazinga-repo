@@ -86,6 +86,32 @@ internal class InvisibleInk {
 		}.getOrDefault(true)
 	}
 
+	/**
+	 * The span's own revealed flag: true, false, or null when it can't be read. Discord builds a new
+	 * span when a spoiler is opened, so a span that says false is still hidden.
+	 */
+	private fun flag(span: Any): Boolean? {
+		val shape = shape(span.javaClass) ?: return null
+		return runCatching { shape.revealed.getBoolean(span) }.getOrNull()
+	}
+
+	/**
+	 * Whether it's safe to draw an opened spoiler's letters plainly. Both checks have to agree: the
+	 * paint test and the span's flag. Up to 0.7.30 the paint test alone decided, and when it misread a
+	 * hidden spoiler the letters were drawn over it. When unsure, the letters are left to Discord.
+	 */
+	private fun surelyOpen(span: Any): Boolean {
+		if (flag(span) != true) return false
+		return runCatching {
+			val probe = 0xFF123456.toInt()
+			probePaint.reset()
+			probePaint.color = probe
+			probePaint.bgColor = 0
+			(span as CharacterStyle).updateDrawState(probePaint)
+			probePaint.color == probe
+		}.getOrDefault(false)
+	}
+
 	/** The hidden spoilers of [text]: span and its range. */
 	private fun hiddenSpoilers(text: TextView): List<Triple<Any, Int, Int>> {
 		val spanned = text.text as? Spanned ?: return emptyList()
@@ -151,7 +177,7 @@ internal class InvisibleInk {
 		val spanned = text.text as? Spanned ?: return emptyList()
 		val out = ArrayList<Pair<Int, Int>>()
 		for (span in spanned.getSpans(0, spanned.length, CharacterStyle::class.java)) {
-			if (shape(span.javaClass) == null || !revealed(span)) continue
+			if (shape(span.javaClass) == null || !surelyOpen(span)) continue
 			out += spanned.getSpanStart(span) to spanned.getSpanEnd(span)
 		}
 		return out

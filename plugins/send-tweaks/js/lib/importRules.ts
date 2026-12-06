@@ -252,6 +252,10 @@ export interface Preset {
  * twitter.com paths too), TikTok to tnktok, Reddit to vxreddit, Instagram to oginstagram. The
  * others are `hidden`, not retired, because they still work.
  *
+ * 2026-12-06, from a user's request: Facebook to facebed (pi.kt's facebed.com). Only the link shapes
+ * its home page lists as supported, plus reels. It answered Discord's user agent properly but wasn't
+ * tried on a real post.
+ *
  * This list ships with the plugin and is also the fallback for `readyMade.ts`, which downloads the
  * same shape from the Bazinga repo so rules can be added, fixed or retired without a plugin update.
  * Keep the two in step: bump `version` when a preset's rule changes or it is retired (not for a
@@ -422,6 +426,22 @@ export const PRESETS: Preset[] = [
 			name: 'pixiv to phixiv',
 			find: String.raw`https?:\/\/(?:www\.)?pixiv\.net(?=(?:\/\w+)?\/artworks\/\d+)`,
 			replace: 'https://phixiv.net',
+			regex: true,
+			caseSensitive: false,
+			wholeWord: false,
+		},
+	},
+	{
+		id: 'facebook-facebed',
+		version: 1,
+		shows: { from: 'facebook.com', to: 'facebed.com' },
+		kind: 'links',
+		source: 'added',
+		note: 'Facebook posts, group posts, share links and reels with their text and pictures. Facebook\'s own previews usually just say "Log in".',
+		rule: {
+			name: 'Facebook to facebed',
+			find: String.raw`https?:\/\/(?:www\.|m\.|web\.)?facebook\.com(?=\/(?:[\w.-]+\/posts\/|groups\/[\w.-]+\/posts\/|share\/|reels?\/|permalink\.php|story\.php))`,
+			replace: 'https://facebed.com',
 			regex: true,
 			caseSensitive: false,
 			wholeWord: false,

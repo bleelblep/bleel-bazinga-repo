@@ -3,6 +3,21 @@ import type { ChangelogEntry } from '../../../shared/changelog'
 /** Newest first. Every version users got gets an entry; see shared/changelog.tsx. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		version: '0.7.31',
+		date: '2026-12-07',
+		title: 'Spoilers stay hidden',
+		changes: ["Fixed: a hidden spoiler's text could show through before you tapped it."],
+	},
+	{
+		version: '0.7.30',
+		date: '2026-12-06',
+		title: 'Works with Platform Indicators',
+		changes: [
+			'Fixed: with Platform Indicators\' "Show in chat" on, its device icons sat on top of your name, and your time could cover your tags. The icons now move with your name, after your tags, and the time keeps clear of them.',
+			'The same with Hide avatars: their icons move left with their name.',
+		],
+	},
+	{
 		version: '0.7.29',
 		date: '2026-11-17',
 		title: 'Edits fit their bubble',

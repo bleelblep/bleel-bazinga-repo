@@ -3,6 +3,15 @@ import type { ChangelogEntry } from '../../../shared/changelog'
 /** Newest first. Every version users got gets an entry; see shared/changelog.tsx. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		version: '1.3.13',
+		date: '2026-12-02',
+		title: 'Profile call button hides again',
+		changes: [
+			'"Hide call button" works on user profiles again. Before, the switch could do nothing there.',
+			'Thanks to @kmmiio99o for the report.',
+		],
+	},
+	{
 		version: '1.3.12',
 		date: '2026-11-02',
 		title: 'Credit line',

@@ -299,6 +299,12 @@ private class RowState(val accessories: ViewGroup?, val listener: View.OnLayoutC
 	val shifted = HashMap<View, Float>()
 	/** Own replies: preview views we moved right or mirrored -> their (translationX, scaleX) before. */
 	val replyMoved = HashMap<View, Pair<Float, Float>>()
+	/**
+	 * Views another plugin also moves ([moveOver]: the time, Platform Indicators' strip) -> the
+	 * translationX that plugin last gave them, and the one we last set on top of it.
+	 */
+	val overBase = HashMap<View, Float>()
+	val overSet = HashMap<View, Float>()
 	/** Their avatar (and decoration) is moved down beside the first bubble (alignAvatar). */
 	var avatarMoved = false
 	/** "Show my profile picture": the avatar (and decoration) is moved across to the right side. */
@@ -2107,6 +2113,8 @@ internal class BubbleHooks(private val scope: PluginScope) {
 			val target = original + dx
 			if (v.translationX != target) v.translationX = target
 		}
+		// Platform Indicators' icons sit in the row, not the header: they move left with it.
+		platformStrip(row)?.let { moveOver(state, it, dx) }
 	}
 
 	/**
@@ -3040,7 +3048,8 @@ internal class BubbleHooks(private val scope: PluginScope) {
 		if (accessories.width == 0) return
 		val shown = (0 until header.childCount).map(header::getChildAt).filter { it.visibility == View.VISIBLE && it.width > 0 }
 		if (shown.isEmpty()) return
-		timeFirst(row, header, shown, state)
+		val strip = platformStrip(row)
+		val swapShift = timeFirst(row, header, shown, state, strip != null)
 		// The header's and the bubbles' left in row coordinates (layout only: translationX is ours).
 		// Both are walked up to the row: on a tablet the bubbles sit inside more containers than on a
 		// phone, so the accessories list's own `left` isn't its place in the row.
@@ -3051,12 +3060,27 @@ internal class BubbleHooks(private val scope: PluginScope) {
 		// measured wider than the room and went to the far left margin (Bazinga reports 2026-11-09 and
 		// 2026-11-10, a 590dp screen with a long time format; 0.7.22-0.7.23 chased layout timing).
 		val extents = shown.map(::drawnExtent)
-		val contentLeft = x + extents.minOf { it.first }
-		val contentRight = x + extents.maxOf { it.second }
+		var contentLeft = x + extents.minOf { it.first }
+		var contentRight = x + extents.maxOf { it.second }
+		if (strip != null) {
+			// The strip and the time as they are really drawn: the strip after the tags (moved along
+			// with them when the time went first), the time where its push or our swap put it.
+			val stripLeft = strip.left + theirTx(state, strip).toInt() + swapShift
+			contentLeft = minOf(contentLeft, stripLeft)
+			contentRight = maxOf(contentRight, stripLeft + strip.width)
+			val time = row.findViewById<View>(id(row, "timestamp"))
+			val box = time?.parent as? View
+			if (time != null && box != null && time.visibility == View.VISIBLE && time.width > 0 && isInside(box, header)) {
+				val boxX = leftInRow(box, row)
+				if (boxX != null) contentRight = maxOf(contentRight, boxX + drawnExtent(time).second + time.translationX.toInt())
+			}
+		}
 		// Where the bubbles' tails end (applyTexts places them there), in row coordinates.
 		val bubbleRight = accessoriesX + accessories.width - accessories.paddingRight - ownRightGap(row, accessories)
 		val dx = (bubbleRight - contentRight).coerceAtLeast(dp(row, AVATAR_MARGIN_DP) - contentLeft)
 		move(state, header, dx.toFloat(), null)
+		// The strip isn't in the header, so it moves by itself, the same distance.
+		if (strip != null) moveOver(state, strip, (dx + swapShift).toFloat())
 	}
 
 	/**
@@ -3065,8 +3089,12 @@ internal class BubbleHooks(private val scope: PluginScope) {
 	 * report #5). The header's children swap places with translationX only, saved with [move], so
 	 * the block's overall extent is unchanged and [alignOwnName] places it as before. Off, or
 	 * without a time shown, every child goes back to where Discord put it.
+	 *
+	 * The time moves with [moveOver]: Platform Indicators pushes it right to make room for its icons
+	 * ([platformStrip]), and both plugins setting it outright left it over the tags (Bazinga report
+	 * #8). Returns how far the name and tags moved right, so the strip can follow them; 0 unswapped.
 	 */
-	private fun timeFirst(row: ViewGroup, header: ViewGroup, shown: List<View>, state: RowState) {
+	private fun timeFirst(row: ViewGroup, header: ViewGroup, shown: List<View>, state: RowState, hasStrip: Boolean): Int {
 		val time = row.findViewById<View>(id(row, "timestamp"))
 		// The time's own box. On 352 that's a ConstraintLayout (a Flow) inside the header holding the
 		// name, tags, time and the silent-message bell, not the header itself, so the swap happens
@@ -3074,14 +3102,16 @@ internal class BubbleHooks(private val scope: PluginScope) {
 		// name and time in one box and never swapped: Bazinga report 2026-11-12).
 		val box = time?.parent as? ViewGroup
 		val siblings = box?.let { b -> (0 until b.childCount).map(b::getChildAt) }.orEmpty()
-		fun reset() {
-			for (v in shown + siblings) if (v !== header && state.replyMoved.containsKey(v)) move(state, v, 0f, null)
+		fun reset(): Int {
+			for (v in shown + siblings) if (v !== header && v !== time && state.replyMoved.containsKey(v)) move(state, v, 0f, null)
+			// Back to whatever the other plugin gave it (nothing, without one).
+			if (time != null && state.overSet.containsKey(time)) moveOver(state, time, 0f)
+			return 0
 		}
 		if (time == null || box == null || !isInside(box, header) || !config.ownTimeFirst || !ownHeaderTime() ||
 			time.visibility != View.VISIBLE || time.width == 0
 		) {
-			reset()
-			return
+			return reset()
 		}
 		val (tLeft, tRight) = drawnExtent(time)
 		// What's on the time's line and before it (name, tags), as Discord lays it out; anything
@@ -3091,18 +3121,21 @@ internal class BubbleHooks(private val scope: PluginScope) {
 				v.top < time.bottom && v.bottom > time.top && drawnExtent(v).second <= tLeft
 		}
 		if (before.isEmpty()) {
-			reset()
-			return
+			return reset()
 		}
 		val o = before.map(::drawnExtent)
 		val oLeft = o.minOf { it.first }
 		val oRight = o.maxOf { it.second }
 		val gap = tLeft - oRight
-		move(state, time, (oLeft - tLeft).toFloat(), null)
-		val shift = (tRight - tLeft + gap).toFloat()
-		for (v in before) move(state, v, shift, null)
+		// To where the name started, whatever push it had: the push makes room after the tags, and
+		// the time isn't there any more. Without a strip the push is 0 and this is the old move.
+		val push = if (hasStrip) theirTx(state, time) else 0f
+		moveOver(state, time, oLeft - tLeft - push)
+		val shift = tRight - tLeft + gap
+		for (v in before) move(state, v, shift.toFloat(), null)
 		// A sibling swapped on an earlier draw that's no longer before the time goes back.
 		for (v in siblings) if (v !== time && v !in before && state.replyMoved.containsKey(v)) move(state, v, 0f, null)
+		return shift
 	}
 
 	private fun isInside(v: View, ancestor: View): Boolean {
@@ -3264,11 +3297,50 @@ internal class BubbleHooks(private val scope: PluginScope) {
 			if (v.scaleX != saved.second) v.scaleX = saved.second
 		}
 		state.replyMoved.clear()
+		unmoveOver(state)
 	}
+
+	/** Undoes every [moveOver]. Only what is still ours: a value the other plugin set since is its to keep. */
+	private fun unmoveOver(state: RowState) {
+		for ((v, ours) in state.overSet) if (v.translationX == ours) v.translationX = state.overBase[v] ?: 0f
+		state.overSet.clear()
+		state.overBase.clear()
+	}
+
+	/**
+	 * [v]'s translationX as its other mover last set it, without what we added: Platform Indicators
+	 * pushes the time right to make room for its strip, and sets the strip's place, every time it
+	 * lays them out. A value that isn't the one we last set is theirs, and becomes the new base.
+	 */
+	private fun theirTx(state: RowState, v: View): Float {
+		val ours = state.overSet[v]
+		if (ours == null || v.translationX != ours) state.overBase[v] = v.translationX
+		return state.overBase[v] ?: v.translationX
+	}
+
+	/** [move] for a view another plugin moves too: [dx] on top of its value, never instead of it. */
+	private fun moveOver(state: RowState, v: View, dx: Float) {
+		val target = theirTx(state, v) + dx
+		if (v.translationX != target) v.translationX = target
+		state.overSet[v] = target
+	}
+
+	/**
+	 * Platform Indicators' (k1ng0p) icon strip on this row, when it shows. On 352 it's a child of the
+	 * row, not of the header (the name sits in a ConstraintLayout), placed by translationX from the
+	 * header's layout alone, after the tags, and it pushes the time right by its width. Our header
+	 * move doesn't reach it, so it stayed where the tags ended before the move: over your name
+	 * (Bazinga report #8).
+	 */
+	private fun platformStrip(row: ViewGroup): View? =
+		(0 until row.childCount).map(row::getChildAt).firstOrNull {
+			it.javaClass.name.endsWith(".PlatformStrip") && it.visibility == View.VISIBLE && it.width > 0
+		}
 
 	private fun unshiftRow(state: RowState) {
 		for ((v, original) in state.shifted) if (v.translationX != original) v.translationX = original
 		state.shifted.clear()
+		unmoveOver(state)
 	}
 
 	private fun guidelinePx(row: View): Int {

@@ -25,14 +25,60 @@ export function firstArtist(artist: string): string {
 	return first || artist.trim()
 }
 
-/** A title without "(feat. …)", "[Remastered]" and the like. */
+/**
+ * A title without "(feat. …)", "[Remastered]" and the like, and without a music video's
+ * "(Official Music Video)", "[Lyrics]", "【MV】" or "| Official Visualizer" tail.
+ */
 function plainTitle(title: string): string {
 	return title
 		.replace(
-			/\s*[([][^)\]]*(?:feat|ft\.|with|remaster|version|edit|mix)[^)\]]*[)\]]/gi,
+			/\s*[([【][^)\]】]*(?:feat|ft\.|with|remaster|version|edit|mix|official|video|audio|lyrics?|visuali[sz]er|\bmv\b|m\/v|\bhd\b|\b4k\b)[^)\]】]*[)\]】]/gi,
 			'',
 		)
+		.replace(/\s+[|｜]\s.*$/, '')
 		.trim()
+}
+
+/** Lower case with every space gone: "TaylorSwift" (out of a VEVO channel) and "Taylor Swift" match. */
+function squash(text: string): string {
+	return norm(text).replace(/ /g, '')
+}
+
+/**
+ * A music video's names as a song's. YouTube (and YouTube Music playing a video) gives the channel
+ * as the artist ("Artist - Topic", "ArtistVEVO", "Artist Official") and often "Artist - Song" as
+ * the title, with no album, and nothing finds a cover for those. Ordinary song names pass through
+ * unchanged.
+ */
+export function songFromVideo(
+	artist: string,
+	title: string,
+): { artist: string; title: string } {
+	let cleanArtist = artist
+		.replace(/\s*-\s*topic$/i, '')
+		.replace(/\s*vevo$/i, '')
+		.replace(/\s+official$/i, '')
+		.trim()
+	let cleanTitle = title.trim()
+	const dash = cleanTitle.match(/^(.+?)\s+[-–—]\s+(.+)$/)
+	if (dash) {
+		const [, left, right] = dash
+		const ours = squash(cleanArtist)
+		const theirs = squash(left)
+		// "Artist - Song" from the artist's own channel, or with no artist given at all.
+		if (!ours) {
+			cleanArtist = left.trim()
+			cleanTitle = right.trim()
+		} else if (
+			theirs &&
+			(theirs === ours ||
+				(Math.min(ours.length, theirs.length) >= 3 &&
+					(theirs.includes(ours) || ours.includes(theirs))))
+		) {
+			cleanTitle = right.trim()
+		}
+	}
+	return { artist: cleanArtist || artist, title: cleanTitle || title }
 }
 
 /** Lower case, accents and punctuation gone, spaces squeezed: "Beyoncé" and "beyonce" match. */
@@ -71,6 +117,8 @@ function byArtist(result: any, want: Want): boolean {
 	return [want.lead, want.artist].map(norm).some(ours => {
 		if (!ours) return false
 		if (theirs === ours) return true
+		// A channel name run together: "TaylorSwift" is "Taylor Swift".
+		if (theirs.replace(/ /g, '') === ours.replace(/ /g, '')) return true
 		// Part of a name only from three letters up, or "MØ" would match half of iTunes.
 		const [short, long] =
 			ours.length < theirs.length ? [ours, theirs] : [theirs, ours]
@@ -188,7 +236,11 @@ export async function findAlbumArtUrl(
 	album: string,
 	title: string,
 ): Promise<string | null> {
-	const fullArtist = artist && artist.toLowerCase() !== 'unknown' ? artist : ''
+	const known = artist && artist.toLowerCase() !== 'unknown' ? artist : ''
+	// A music video's channel and "Artist - Song (Official Video)" become the song's own names.
+	const video = songFromVideo(known, title)
+	const fullArtist = video.artist
+	title = video.title
 	const lead = fullArtist ? firstArtist(fullArtist) : ''
 	const song = plainTitle(title)
 

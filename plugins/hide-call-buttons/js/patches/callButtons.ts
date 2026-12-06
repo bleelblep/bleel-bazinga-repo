@@ -1,4 +1,6 @@
 import { getModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
+import { getModules } from '@valenced/modules/finders'
+import { withName } from '@valenced/modules/finders/filters'
 import { after } from '@valenced/patcher'
 import { cloneElement, isValidElement } from 'react'
 import { reportError } from '../../../../shared/report'
@@ -14,9 +16,13 @@ const DEBUG: boolean = false
  * Hides the call and camera controls this plugin knows about.
  *
  * One patch type throughout: `after` on the render React calls -- `.type` for the `React.memo`
- * wrappers, `.default` for the plain functions. Modules are found by Discord source path
- * (`getModuleWithImportedPath`, coding rule 3): on 349.5 and later these components' function
- * names are minified, so `withName` has nothing stable to match.
+ * wrappers, `.default` for the plain functions. The profile is found by name (`withName`); the
+ * other three by Discord source path (`getModuleWithImportedPath`, coding rule 3).
+ *
+ * Why the profile is different: its module calls `fileFinishedImporting(path)` *before* it sets
+ * `exports.default` (checked in the 356.11 and 358.200 bundles). The path finder fires at that
+ * call, finds no `default` yet and has nothing to patch, so the call button stayed (issue #3).
+ * A name match runs once the module has finished, with `default` in place.
  *
  * | Surface       | Source file                                                | Rule                                  |
  * | ------------- | ---------------------------------------------------------- | ------------------------------------- |
@@ -275,11 +281,6 @@ function renderTarget(
 
 const SURFACES: Array<[path: string, label: string, prune: Prune]> = [
 	[
-		'modules/user_profile/native/UserProfileContactButtons.tsx',
-		'profile',
-		pruneProfile,
-	],
-	[
 		'modules/main_tabs_v2/native/channel/header/PrivateChannelButtons.tsx',
 		'dm header',
 		pruneDM,
@@ -306,27 +307,37 @@ export default function patchCallButtons(
 		...jsonStorage.cache,
 	})
 
+	const patch = (ns: unknown, label: string, prune: Prune) => {
+		const target = renderTarget(ns)
+		if (!target) {
+			if (DEBUG) console.warn(`[HideCallButtons] ${label}: nothing to patch`)
+			return
+		}
+		if (DEBUG) console.log(`[HideCallButtons] ${label}: patched`)
+		cleanup(
+			after(target.host, target.key, rendered => {
+				try {
+					return prune(rendered, settings())
+				} catch (error) {
+					reportError(`[HideCallButtons] ${label}:`, error)
+					return rendered
+				}
+			}),
+		)
+	}
+
+	// One module, one match: `max: 1` so a second hit can't stack a second patch.
+	cleanup(
+		getModules(
+			withName<Render>('UserProfileContactButtons'),
+			ns => patch(ns, 'profile', pruneProfile),
+			{ returnNamespace: true, max: 1 },
+		),
+	)
+
 	for (const [path, label, prune] of SURFACES) {
 		cleanup(
-			getModuleWithImportedPath<unknown>(path, ns => {
-				const target = renderTarget(ns)
-				if (!target) {
-					if (DEBUG)
-						console.warn(`[HideCallButtons] ${label}: nothing to patch`)
-					return
-				}
-				if (DEBUG) console.log(`[HideCallButtons] ${label}: patched`)
-				cleanup(
-					after(target.host, target.key, rendered => {
-						try {
-							return prune(rendered, settings())
-						} catch (error) {
-							reportError(`[HideCallButtons] ${label}:`, error)
-							return rendered
-						}
-					}),
-				)
-			}),
+			getModuleWithImportedPath<unknown>(path, ns => patch(ns, label, prune)),
 		)
 	}
 }

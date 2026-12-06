@@ -18,7 +18,12 @@ import {
 	handleDelete,
 	resetCaptureState,
 } from "./lib/capture";
-import { handleEdit, refreshEdits, resetEditsState } from "./lib/edits";
+import {
+	clearEdits,
+	handleEdit,
+	refreshEdits,
+	resetEditsState,
+} from "./lib/edits";
 import { installJumpBanner } from "./lib/jumpBanner";
 import { resetKeepState, tryKeepOnScreen } from "./lib/keep";
 import { resetMediaState } from "./lib/media";
@@ -40,6 +45,7 @@ import type { GhostLogSettings } from "./types";
 import Settings from "./ui/pages/Settings";
 import { registerPages } from "./ui/routes";
 import {
+	clearNativeLog,
 	flushPendingAdds,
 	refreshLog,
 	refreshStorageStatus,
@@ -102,6 +108,13 @@ export default plugin<{ jsonStorage: GhostLogSettings }>({
 			// and this is what lets the UI say so instead of the plugin appearing to work and losing
 			// everything.
 			await refreshStorageStatus();
+			// "Clear on start": start() only runs at launch or after a reload (a late start asks for a
+			// reload above), so this is once per Discord start. Native refuses while the log is locked
+			// or set aside, and then everything stays; both functions report that and reload the log.
+			if (cfg.clearOnStart) {
+				await clearNativeLog();
+				await clearEdits();
+			}
 			void refreshLog();
 			// Loaded at start rather than on first visit: the chat needs it to draw edit history.
 			void refreshEdits();

@@ -72,6 +72,21 @@ export default function Options() {
 		});
 	};
 
+	// The wipe happens at the next start, not now, but it can't be undone and the backup is rewritten
+	// empty with it, so turning it on asks first. Turning it off needs no question.
+	const chooseClearOnStart = (on: boolean) => {
+		if (!on) {
+			set({ clearOnStart: false });
+			return;
+		}
+		confirmDestructive({
+			title: "Clear the log on every start?",
+			body: "Each time Discord starts, every logged deleted message, edit history and saved attachment is removed, and the backup with them. It starts with the next launch.",
+			action: "Turn on",
+			onConfirm: () => set({ clearOnStart: true }),
+		});
+	};
+
 	return (
 		<Page>
 			<ScrollView contentContainerStyle={{ paddingBottom: useBottomPadding() }}>
@@ -131,6 +146,16 @@ export default function Options() {
 							value={UNLIMITED}
 						/>
 					</TableRadioGroup>
+
+					<TableRowGroup title="When Discord starts" hasIcons>
+						<TableSwitchRow
+							label="Start with an empty log"
+							subLabel="Clear deleted messages and edit history each time Discord starts, so the log only holds this session."
+							icon={rowIcon("RefreshIcon", "ic_sync_24px")}
+							value={!!s.clearOnStart}
+							onValueChange={chooseClearOnStart}
+						/>
+					</TableRowGroup>
 				</Stack>
 			</ScrollView>
 		</Page>

@@ -3,6 +3,14 @@ import type { ChangelogEntry } from '../../../shared/changelog'
 /** Newest first. Every version users got gets an entry; see shared/changelog.tsx. */
 export const CHANGELOG: ChangelogEntry[] = [
 	{
+		version: '1.4.1',
+		date: '2026-12-06',
+		title: 'Covers for music videos',
+		changes: [
+			'Music videos (YouTube Music, YouTube) now get the song\'s cover. Their channel names ("Artist - Topic", "ArtistVEVO") and titles like "Artist - Song (Official Music Video)" used to find nothing.',
+		],
+	},
+	{
 		version: '1.4.0',
 		date: '2026-11-16',
 		title: 'Faster with this phone',

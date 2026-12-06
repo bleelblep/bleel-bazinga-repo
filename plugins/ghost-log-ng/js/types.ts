@@ -19,6 +19,8 @@ export interface GhostLogSettings {
 	logOwnEdits: boolean;
 	/** Show those earlier versions above the message in chat. */
 	showEditHistory: boolean;
+	/** Empty the deleted log and the edit history each time Discord starts (index.ts bootstrap). */
+	clearOnStart: boolean;
 	/** The main page's message-logger warning was hidden for good (after a confirm). */
 	warningDismissed: boolean;
 	/** Servers nothing is logged from. The name is kept for the list, for a server you have left. */
