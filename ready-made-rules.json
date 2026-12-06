@@ -205,6 +205,25 @@
 			}
 		},
 		{
+			"id": "facebook-facebed",
+			"version": 1,
+			"shows": {
+				"from": "facebook.com",
+				"to": "facebed.com"
+			},
+			"kind": "links",
+			"source": "added",
+			"note": "Facebook posts, group posts, share links and reels with their text and pictures. Facebook's own previews usually just say \"Log in\".",
+			"rule": {
+				"name": "Facebook to facebed",
+				"find": "https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com(?=\\/(?:[\\w.-]+\\/posts\\/|groups\\/[\\w.-]+\\/posts\\/|share\\/|reels?\\/|permalink\\.php|story\\.php))",
+				"replace": "https://facebed.com",
+				"regex": true,
+				"caseSensitive": false,
+				"wholeWord": false
+			}
+		},
+		{
 			"id": "youtube-shorts-watch",
 			"version": 1,
 			"shows": {
